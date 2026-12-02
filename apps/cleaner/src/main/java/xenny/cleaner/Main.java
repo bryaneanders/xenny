@@ -111,6 +111,8 @@ public final class Main {
         var server = HttpServer.create(new InetSocketAddress(8080), 0);
         server.createContext("/metrics", exchange -> {
             byte[] body = metrics.scrape().getBytes(UTF_8);
+            // Prometheus 3 rejects a scrape that has no Content-Type.
+            exchange.getResponseHeaders().set("Content-Type", "text/plain; version=0.0.4; charset=utf-8");
             exchange.sendResponseHeaders(200, body.length);
             try (var out = exchange.getResponseBody()) {
                 out.write(body);
