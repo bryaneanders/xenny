@@ -8,7 +8,7 @@ pipeline:
     gold: true   # clean.trips -> ClickHouse (clickhouse.sql) and the Grafana dashboard (dashboard.json)
 
   # CI updates this tag on each push to main; see .github/workflows/images.yml.
-  image: ghcr.io/bryaneanders/xenny-trips:sha-a21a7c8
+  image: ghcr.io/bryaneanders/xenny-trips:sha-ca99437
 
   topics:
     extra:
