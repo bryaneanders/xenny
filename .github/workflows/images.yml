@@ -10,6 +10,7 @@ on:
       - apps/**
       - framework/**
       - pipelines/*/app/**
+      - pipelines/*/schemas/**
       - schemas/**
       - pom.xml
       - .mvn/**
@@ -41,7 +42,7 @@ jobs:
         run: |
           # image | Maven module | file that deploys it | its own paths
           rows=(
-            "xenny-trips|pipelines/trips/app|pipelines/trips/values.yaml|pipelines/trips/app framework schemas"
+            "xenny-trips|pipelines/trips/app|pipelines/trips/values.yaml|pipelines/trips/app pipelines/trips/schemas framework schemas"
             "xenny-connect|apps/connect|platform/connect/connect.yaml|apps/connect"
           )
           shared=(pom.xml .mvn .dockerignore .github/workflows/images.yml)

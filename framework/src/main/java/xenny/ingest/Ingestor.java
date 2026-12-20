@@ -16,6 +16,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.S3Object;
 import xenny.Pipeline;
 import xenny.RecordReader;
@@ -51,12 +52,37 @@ final class Ingestor {
 
     /** Ingests every file currently in the prefix (not its subfolders). */
     void pollOnce() throws Exception {
-        var listing = s3.listObjectsV2Paginator(b -> b.bucket(bucket).prefix(prefix).delimiter("/"));
+        ingestFolder(prefix);
+    }
+
+    /** Ingests one file, or every file directly inside a folder. Fails if the path holds neither. */
+    void ingestPath(String path) throws Exception {
+        if (!path.endsWith("/")) {
+            try {
+                s3.headObject(b -> b.bucket(bucket).key(path));
+                ingest(path);
+                return;
+            } catch (NoSuchKeyException e) {
+                // Not a file, so try it as a folder.
+            }
+        }
+        String folder = path.endsWith("/") ? path : path + "/";
+        if (ingestFolder(folder) == 0) {
+            throw new IllegalArgumentException("No file or folder at s3://" + bucket + "/" + path);
+        }
+    }
+
+    /** Returns how many files it found. */
+    private int ingestFolder(String folder) throws Exception {
+        int files = 0;
+        var listing = s3.listObjectsV2Paginator(b -> b.bucket(bucket).prefix(folder).delimiter("/"));
         for (S3Object obj : listing.contents()) {
             if (!obj.key().endsWith("/")) {
                 ingest(obj.key());
+                files++;
             }
         }
+        return files;
     }
 
     private void ingest(String key) throws Exception {

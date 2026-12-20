@@ -1,8 +1,9 @@
 # Xenny: notes for Claude
 
 A streaming data platform on Kubernetes, run with GitOps. Start with [README.md](README.md) for the layout,
-data flow and everyday commands; [docs/pipeline-walkthrough.md](docs/pipeline-walkthrough.md) follows a
-file through every stage, and [docs/drills.md](docs/drills.md) is the failure-drill runbook.
+data flow and everyday commands; [docs/running.md](docs/running.md) covers the ways to run it and how to
+add a pipeline, [docs/pipeline-walkthrough.md](docs/pipeline-walkthrough.md) follows a file through every
+stage, and [docs/drills.md](docs/drills.md) is the failure-drill runbook.
 
 ## How changes ship
 
@@ -11,14 +12,14 @@ file through every stage, and [docs/drills.md](docs/drills.md) is the failure-dr
   (scale down, stop a connector), pause its app first. [docs/drills.md](docs/drills.md) has the
   `pause` and `resume` helpers.
 - Never run `bootstrap/install.sh` while ArgoCD automation is paused.
-- CI builds an image only when `apps/**`, `framework/**`, `pipelines/*/app/**`, `schemas/**`, `pom.xml`,
+- CI builds an image only when `apps/**`, `framework/**`, `pipelines/*/app/**`, `pipelines/*/schemas/**`, `schemas/**`, `pom.xml`,
   `.mvn/**`, `.dockerignore` or the workflow changes. It then commits the new `sha-…` tag to the manifest, so pull before committing.
   Don't edit image tags by hand.
 - I commit and push myself. Don't commit, push, or open PRs unless I ask.
 
 ## Checking your work
 
-- Java (`apps/`, `framework/`, `pipelines/*/app/`, `schemas/`): `mvn -B verify`, which is the same command CI runs.
+- Java (`apps/`, `framework/`, `pipelines/*/app/`, `pipelines/*/schemas/`, `schemas/`): `mvn -B verify`, which is the same command CI runs.
 - Manifests: `kubectl apply --dry-run=server -f <file>` against the running cluster.
 - Pipelines: `helm dependency build pipelines/<name>`, then pipe `helm template pipeline-<name> pipelines/<name>`
   into the same dry run.

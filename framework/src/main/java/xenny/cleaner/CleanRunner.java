@@ -13,7 +13,10 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.apache.avro.specific.SpecificRecord;
+import org.apache.kafka.clients.admin.Admin;
+import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.Serde;
 import org.apache.kafka.streams.KafkaStreams;
@@ -28,7 +31,8 @@ public final class CleanRunner {
 
     private static final Logger log = LoggerFactory.getLogger(CleanRunner.class);
 
-    public static <R extends SpecificRecord, C extends SpecificRecord> void run(Pipeline<R, C> pipeline)
+    /** With once, returns when everything in the raw topic has been cleaned; otherwise runs until stopped. */
+    public static <R extends SpecificRecord, C extends SpecificRecord> void run(Pipeline<R, C> pipeline, boolean once)
             throws Exception {
         String name = pipeline.name();
         String bootstrap = env("KAFKA_BOOTSTRAP_SERVERS");
@@ -62,7 +66,8 @@ public final class CleanRunner {
         props.put(StreamsConfig.producerPrefix(ProducerConfig.COMPRESSION_TYPE_CONFIG), "zstd");
 
         var metrics = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
-        var topology = Cleaner.build(pipeline, CleanRunner.<R>avro(rawSerde), CleanRunner.<C>avro(serde), serdes, metrics);
+        var topology = Cleaner.build(
+            pipeline, CleanRunner.<R>avro(rawSerde), CleanRunner.<C>avro(serde), serdes, metrics);
         var streams = new KafkaStreams(topology, props);
         new KafkaStreamsMetrics(streams).bindTo(metrics);
         serveMetrics(metrics);
@@ -78,6 +83,18 @@ public final class CleanRunner {
         Runtime.getRuntime().addShutdownHook(new Thread(() -> streams.close(Duration.ofSeconds(20))));
         streams.start();
 
+        if (once) {
+            Map<String, Object> adminConfig = Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrap);
+            try (var admin = Admin.create(adminConfig)) {
+                while (!stopped.await(2, TimeUnit.SECONDS)) {
+                    if (CaughtUp.check(admin, name + "-cleaner", Cleaner.raw(name))) {
+                        log.info("Caught up with {}", Cleaner.raw(name));
+                        streams.close(Duration.ofSeconds(20));
+                        return;
+                    }
+                }
+            }
+        }
         // Runs until shut down or an unrecoverable error; exiting lets Kubernetes restart the pod.
         stopped.await();
         System.exit(1);

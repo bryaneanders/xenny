@@ -12,7 +12,7 @@ bootstrap/apps/   # one ArgoCD Application per component, and an ApplicationSet 
 terraform/        # AWS network and EKS cluster for short cloud sessions
 platform/         # shared infra config (Kafka, schema registry, Iceberg catalog, Kafka Connect, ClickHouse)
 tools/            # port-forwards (ports.sh) and the reconciliation check (reconcile.sh)
-schemas/          # Avro schemas, one per registry subject; registered by a Job on sync
+schemas/          # the framework's own Avro schema (the ingest ledger) and the script that registers schemas
 framework/        # the stages every pipeline shares, and the interface a pipeline plugs into
 charts/pipeline/  # the Kubernetes resources every pipeline is built from
 pipelines/trips/  # the trips pipeline: stage switches and settings, ClickHouse tables, dashboard
@@ -53,7 +53,9 @@ A pipeline plugs in by implementing `xenny.Pipeline` (see
 [TripsPipeline.java](pipelines/trips/app/src/main/java/xenny/trips/TripsPipeline.java)): its name, how
 to read one of its files, and how to check and enrich a record. It is built into its own image
 (`xenny-trips`), which runs either stage depending on its argument (`ingest` or `clean`), so
-pipelines deploy independently of each other.
+pipelines deploy independently of each other. Adding `--once` makes a stage work through what is
+waiting and exit (ingest: the files in the landing prefix, or one file or folder given after
+`--once`; clean: everything in `raw.<name>`), for running it as a batch job.
 
 Each folder in `pipelines/` is a small Helm chart built on `charts/pipeline`, and ArgoCD runs one
 app per folder (`pipeline-<folder>`), side by side. The folder holds:
@@ -62,6 +64,7 @@ app per folder (`pipeline-<folder>`), side by side. The folder holds:
 |---|---|
 | `Chart.yaml` | Its `name` is the pipeline's name, used for topics, tables and deployments |
 | `values.yaml` | Which stages run, the image, and anything that differs from the defaults in `charts/pipeline/values.yaml` |
+| `schemas/` | Its Avro schemas, one file per registry subject; a Job registers them on every sync |
 | `clickhouse.sql`, `dashboard.json` | Gold: the ClickHouse tables and Grafana dashboard. Optional |
 | `app/` | The plug-in's source and Dockerfile |
 
@@ -76,8 +79,10 @@ The stages are switched on and off under `pipeline.stages`:
 | `gold` | `clean.<name>` → ClickHouse and Grafana | DDL Job, dashboard |
 
 A stage that is on still needs its input topic filled: with `ingest` off, something else must
-write to `raw.<name>`. Switching a stage off removes its deployment or connector but keeps the data
-it already wrote. To see what a pipeline deploys:
+write to `raw.<name>`. Switching a stage off removes its deployment or connector, and any topic
+nothing else uses, but keeps the tables it already wrote.
+[docs/running.md](docs/running.md) covers the ways to run xenny (every stage, some stages, several
+pipelines, one-off runs) and how to add a pipeline. To see what a pipeline deploys:
 
 ```sh
 helm dependency build pipelines/trips && helm template pipeline-trips pipelines/trips

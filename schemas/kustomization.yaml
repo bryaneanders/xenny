@@ -3,14 +3,12 @@ kind: Kustomization
 namespace: kafka
 resources:
   - register-job.yaml
-# Each file is named after the registry subject it's registered under.
+# Schemas the framework itself uses; each pipeline registers its own from pipelines/NAME/schemas/
+# with the same script. Each file is named after the registry subject it's registered under.
 configMapGenerator:
   - name: schemas
     files:
       - register.py
-      - raw.trips-value.avsc
       - ingest.ledger-value.avsc
-      - ref.zones-value.avsc
-      - clean.trips-value.avsc
     options:
       disableNameSuffixHash: true

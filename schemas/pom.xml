@@ -10,7 +10,7 @@
     <version>0.1.0-SNAPSHOT</version>
   </parent>
 
-  <!-- Java classes generated from the .avsc files, shared by all apps. -->
+  <!-- Java classes generated from the framework's own .avsc files. -->
   <artifactId>schemas</artifactId>
 
   <dependencies>

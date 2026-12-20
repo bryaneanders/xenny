@@ -23,7 +23,11 @@ public final class IngestRunner {
 
     private static final Logger log = LoggerFactory.getLogger(IngestRunner.class);
 
-    public static void run(Pipeline<?, ?> pipeline) throws Exception {
+    /**
+     * With once, ingests the files waiting now and returns; otherwise polls forever.
+     * A path narrows a once run to one file or folder in the bucket; null means the landing prefix.
+     */
+    public static void run(Pipeline<?, ?> pipeline, boolean once, String path) throws Exception {
         String bootstrap = env("KAFKA_BOOTSTRAP_SERVERS", null);
         Duration pollInterval = Duration.ofSeconds(Long.parseLong(env("POLL_SECONDS", "10")));
 
@@ -66,12 +70,25 @@ public final class IngestRunner {
             .forcePathStyle(true)
             .build();
 
-        try (var producer = new KafkaProducer<String, Object>(producerConfig)) {
-            Ledger ledger = Ledger.load(consumerConfig, producer, env("LEDGER_TOPIC", null));
+        // Every pipeline's ledger topic shares one registered schema, whatever the topic is called.
+        Map<String, Object> ledgerConfig = new HashMap<>(producerConfig);
+        ledgerConfig.put("apicurio.registry.artifact.artifact-id", "ingest.ledger-value");
+
+        try (var producer = new KafkaProducer<String, Object>(producerConfig);
+             var ledgerProducer = new KafkaProducer<String, Object>(ledgerConfig)) {
+            Ledger ledger = Ledger.load(consumerConfig, ledgerProducer, env("LEDGER_TOPIC", null));
             log.info("Loaded ledger with {} files", ledger.size());
 
             var ingestor = new Ingestor(pipeline, s3, env("S3_BUCKET", null), env("S3_PREFIX", null), producer,
                 env("TOPIC", "raw." + pipeline.name()), ledger, Path.of(env("WORK_DIR", "/tmp")));
+            if (once) {
+                if (path == null) {
+                    ingestor.pollOnce();
+                } else {
+                    ingestor.ingestPath(path);
+                }
+                return;
+            }
             while (true) {
                 try {
                     ingestor.pollOnce();

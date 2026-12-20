@@ -43,6 +43,23 @@
 
   <build>
     <plugins>
+      <!-- Java classes generated from the pipeline's .avsc files. Default string type (CharSequence):
+           stringType=String adds a Java-only property, so the schema no longer matches the registered one. -->
+      <plugin>
+        <groupId>org.apache.avro</groupId>
+        <artifactId>avro-maven-plugin</artifactId>
+        <version>${avro.version}</version>
+        <executions>
+          <execution>
+            <phase>generate-sources</phase>
+            <goals><goal>schema</goal></goals>
+            <configuration>
+              <sourceDirectory>${project.basedir}/../schemas</sourceDirectory>
+              <includes><include>*.avsc</include></includes>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
       <!-- Same trusted packages as the Dockerfile's java command. -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>

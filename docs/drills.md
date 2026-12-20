@@ -337,7 +337,7 @@ before anything writes it.
 1. Check the change before pushing:
 
    ```bash
-   jq -n --rawfile s schemas/clean.trips-value.avsc '{schema: $s}' |
+   jq -n --rawfile s pipelines/trips/schemas/clean.trips-value.avsc '{schema: $s}' |
      curl -s -X POST -H 'Content-Type: application/vnd.schemaregistry.v1+json' --data @- \
        localhost:8081/apis/ccompat/v7/compatibility/subjects/clean.trips-value/versions/latest
    ```
@@ -360,12 +360,12 @@ Try registering it, as the register Job would, without pushing it:
 
 ```bash
 tmp=$(mktemp -d)
-jq '.fields += [{"name": "driver_id", "type": "string"}]' schemas/clean.trips-value.avsc > "$tmp/clean.trips-value.avsc"
+jq '.fields += [{"name": "driver_id", "type": "string"}]' pipelines/trips/schemas/clean.trips-value.avsc > "$tmp/clean.trips-value.avsc"
 REGISTRY_URL=http://localhost:8081 SCHEMA_DIR="$tmp" python3 schemas/register.py
 ```
 
 Expected: `clean.trips-value: rejected (409) ...` and a non-zero exit. Pushed to git, the same
-rejection fails the register Job and the schemas sync, and the cleaner can't write with an
+rejection fails the register Job and the pipeline-trips sync, and the cleaner can't write with an
 unregistered schema. Either way, nothing reaches consumers. (Only run `register.py` this way with
 a change you expect to be rejected: a compatible one would really be registered.)
 

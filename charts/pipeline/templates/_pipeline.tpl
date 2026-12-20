@@ -3,6 +3,7 @@
 {{- $v := .Values.pipeline -}}
 {{- $s := $v.stages -}}
 {{- $ctx := dict "name" .Chart.Name "v" $v "Files" .Files -}}
+{{ include "pipeline.schemas" $ctx }}
 {{- if or $s.ingest $s.bronze $s.clean }}
 {{ include "pipeline.topic" (dict "ctx" $ctx "topic" (printf "raw.%s" .Chart.Name) "spec" $v.topics.raw) }}
 {{- end }}

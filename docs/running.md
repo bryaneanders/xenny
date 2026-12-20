@@ -1,0 +1,154 @@
+# Ways to run xenny
+
+Xenny is a framework (`framework/`, `charts/pipeline/`) plus one folder per pipeline under
+`pipelines/`. This page covers the ways to run it and how to add a pipeline. For what the stages
+do, see "Framework and pipelines" in the [README](../README.md).
+
+| Way to run | Status |
+|---|---|
+| [Every stage, streaming, on a cluster](#every-stage-on-a-cluster) | Works; this is how trips runs |
+| [Only some stages](#only-some-stages) | Works |
+| [Several pipelines in one cluster](#adding-a-pipeline) | Works; trips is the only pipeline so far |
+| [One stage as a one-off](#one-stage-as-a-one-off) | In the image; nothing deploys it yet |
+| Batch job with its own temporary Kafka, ECS task, external ClickHouse | [Planned](#planned) |
+
+## Every stage on a cluster
+
+Create a cluster and run `bootstrap/install.sh` as in "Dev cluster (MacBook)" in the README.
+ArgoCD installs the platform (Kafka, the registry, Connect, the lake, ClickHouse, monitoring) and
+then one app per folder in `pipelines/`, named `pipeline-<folder>`. Every stage runs continuously:
+
+```
+landing/<name>/ -> ingest -> raw.<name> -> bronze.<name>
+                                |
+                             cleaner -> clean.<name> -> silver.<name>
+                                |            |
+                                |            +----> ClickHouse -> Grafana
+                                +-----> dlq.<name>
+```
+
+Upload files as in "Ingesting a file" in the README, then run `tools/reconcile.sh`.
+
+## Only some stages
+
+Each pipeline chooses its stages in `pipelines/<name>/values.yaml`. Anything left out keeps the
+default from `charts/pipeline/values.yaml`, which is every stage on.
+
+```yaml
+pipeline:
+  stages:
+    ingest: true
+    bronze: true
+    clean: false
+    silver: false
+    gold: false
+```
+
+| You want | Switch on | What must fill the input |
+|---|---|---|
+| A raw archive only | `ingest`, `bronze` | Files in `landing/<name>/` |
+| Cleaned data in the lake, no warehouse | `ingest`, `clean`, `silver` | Files in `landing/<name>/` |
+| Silver and gold from data cleaned elsewhere | `silver`, `gold` | Something else writing to `clean.<name>` |
+| Bronze from a topic you already produce to | `bronze` | Something else writing to `raw.<name>` |
+
+- A stage only creates what it needs: with `clean`, `silver` and `gold` all off, the `clean.<name>`
+  and `dlq.<name>` topics aren't created at all.
+- Anything writing to a topic from outside must use the registered schema for that topic
+  (`pipelines/<name>/schemas/`) and string keys. The cleaner drops records whose key it has seen
+  in the last day, so keys must be unique per record.
+- Switching a stage off and pushing removes its deployment or connector. The data it already wrote
+  (Iceberg tables, ClickHouse tables) stays. Topics that are no longer needed are deleted with
+  their contents, so switch `clean` off only when you no longer need `clean.<name>`.
+
+Check what a change will deploy before pushing it:
+
+```sh
+helm dependency build pipelines/trips
+helm template pipeline-trips pipelines/trips | kubectl apply --dry-run=server -f -
+```
+
+## Adding a pipeline
+
+Pipelines run side by side: each has its own topics, deployments, connectors, tables and ArgoCD
+app, and shares the platform. A pipeline is a folder; copy `pipelines/trips` as a starting point.
+These steps haven't been run end to end for a second pipeline yet, so expect to adjust them.
+
+**1. The folder.** The folder name and the chart name must match; that name is used everywhere.
+
+| File | What to put in it |
+|---|---|
+| `Chart.yaml` | `name: <name>`; keep the `pipeline` dependency as it is |
+| `templates/pipeline.yaml` | Copy unchanged: it pulls in everything from `charts/pipeline` |
+| `.helmignore` | Copy unchanged |
+| `values.yaml` | The stages, the image, and any setting that differs from the defaults |
+| `schemas/raw.<name>-value.avsc`, `schemas/clean.<name>-value.avsc` | The raw and clean records, plus one file per extra topic. The file name is the registry subject |
+| `clickhouse.sql`, `dashboard.json` | Only if `gold` is on. The SQL must be safe to rerun (`IF NOT EXISTS`) |
+| `app/` | The plug-in, below |
+
+**2. The plug-in** (`app/`). Implement `xenny.Pipeline`, as
+[TripsPipeline.java](../pipelines/trips/app/src/main/java/xenny/trips/TripsPipeline.java) does:
+
+- `name()` returns the folder name.
+- `open()` returns a reader that turns one landing file into raw records, in file order.
+- `check()` turns each raw record into a clean one, or rejects it with a rule name.
+- `prepare()` is optional, for loading reference data before cleaning starts.
+
+Name the class in `app/src/main/resources/META-INF/services/xenny.Pipeline`, and copy trips'
+`pom.xml` and `Dockerfile` with the names changed.
+
+**3. The build.** Add the module to the root `pom.xml`, and a row for the image to the `rows` list
+in `.github/workflows/images.yml`, following the `xenny-trips` row.
+
+**4. Deploy in two pushes**, because the image doesn't exist until CI has built it:
+
+1. Push with `ingest` and `clean` off and a placeholder tag,
+   `image: ghcr.io/<owner>/xenny-<name>:sha-0000000`. CI builds the image and commits the real tag;
+   ArgoCD creates the topics, registers the schemas and starts the sinks.
+2. Pull, switch `ingest` and `clean` on, and push.
+
+If you push with them on straight away, the pods can't pull their image and the app's first sync
+waits for them indefinitely; end it with "Terminate" in the ArgoCD UI once CI has committed the tag.
+
+**5. Use it.** Upload files to `landing/<name>/`. Defaults worth knowing:
+
+- Ingest reads `landing/<name>/` and records finished files in the topic `ingest.ledger.<name>`.
+- The alert `<Name>RejectRateHigh` fires when the cleaner rejects more than 5% of records.
+- `tools/reconcile.sh`, `sql/` and the walkthrough are written for trips; a new pipeline needs its
+  own checks.
+
+Deleting a pipeline's folder removes its ArgoCD app but leaves its topics, deployments and
+connectors running, so that data is never deleted by accident. Remove those by hand.
+
+## One stage as a one-off
+
+The image's argument picks the stage, and `--once` makes it work through what is waiting and exit
+instead of running forever:
+
+| Arguments | Does | Exits |
+|---|---|---|
+| `ingest` | Polls the landing prefix | Never |
+| `ingest --once` | Ingests the files in the landing prefix now | 0 when done, non-zero on an error |
+| `ingest --once <path>` | Ingests one file, or the files directly inside one folder | The same, and non-zero if nothing is at the path |
+| `clean` | Cleans `raw.<name>` as records arrive | Only on an unrecoverable error |
+| `clean --once` | Cleans everything now in `raw.<name>` | 0 once it has caught up |
+
+The path is relative to the bucket and can be anywhere in it, not only under the landing prefix:
+`trips/yellow_tripdata_2026-07.parquet` for a file, `backfill/2025/` for a folder (subfolders are
+not followed). Files are handled exactly as in a normal run: each is recorded in the ledger and
+moved to `processed/<path>`, so a file already ingested under the same path is skipped.
+
+It takes the same environment variables as the deployments (see `charts/pipeline/templates/`).
+Nothing in the chart runs a stage this way yet; it is the building block for the batch job below.
+Don't run `clean --once` beside a pipeline's running cleaner: both would join the same consumer
+group and share the work.
+
+## Planned
+
+Not built yet:
+
+- **Batch job.** A Kubernetes Job that starts its own Kafka, registry and Connect for the length
+  of one batch, runs the chosen stages with `--once`, and exits. Nothing is kept in Kafka between
+  batches, so a replay starts again from the files.
+- **ECS task.** The same containers as the batch job, as one task.
+- **External ClickHouse.** Gold writing to a ClickHouse outside the cluster. The gold tables
+  currently pull from the cluster's Kafka, which an outside server can't reach.

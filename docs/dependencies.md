@@ -69,7 +69,7 @@ Versions are set in the root `pom.xml`, except Iceberg (`apps/connect/pom.xml`).
 | Library | Version | Used by |
 |---|---|---|
 | Kafka clients, Kafka Streams | 4.3.1 (matches the brokers) | ingest, cleaner |
-| Avro | 1.12.2 | `schemas` (generated classes), all apps |
+| Avro | 1.12.2 | generated record classes (`schemas`, `pipelines/*/schemas`), all apps |
 | Apicurio Registry serde | 3.3.4 | ingest, cleaner |
 | Parquet, Hadoop client | 1.18.2, 3.5.0 | ingest (reading trip files) |
 | AWS SDK | 2.59.1 | ingest (S3) |
