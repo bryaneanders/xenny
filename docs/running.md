@@ -9,7 +9,7 @@ do, see "Framework and pipelines" in the [README](../README.md).
 | [Every stage, streaming, on a cluster](#every-stage-on-a-cluster) | Works; this is how trips runs |
 | [Only some stages](#only-some-stages) | Works |
 | [Several pipelines in one cluster](#adding-a-pipeline) | Works; trips is the only pipeline so far |
-| [A batch with its own Kafka](#a-batch-with-its-own-kafka) | Works on a test cluster; not yet run on the dev cluster |
+| [A batch with its own Kafka](#a-batch-with-its-own-kafka) | Works |
 | [One stage as a one-off](#one-stage-as-a-one-off) | In the image; the batch is built from it |
 | ECS task, external ClickHouse | [Planned](#planned) |
 
@@ -128,7 +128,7 @@ and they go when it ends.
 
 ```sh
 tools/batch.sh trips                                        # everything in landing/trips/
-tools/batch.sh trips trips/yellow_tripdata_2026-07.parquet  # one file
+tools/batch.sh trips batch/yellow_tripdata_2026-07.parquet  # one file
 tools/batch.sh trips backfill/2025/                         # the files directly in a folder
 ```
 
@@ -156,8 +156,12 @@ How a batch differs from the stages running all the time:
   pointed at; moving files to `processed/` is what keeps them out of the next run. Duplicate keys
   are only dropped within one run.
 - **Schemas** need no registering: the stages register their own in the batch's registry.
-- **Room.** The pod asks for about 5.5 Gi of memory. It is stopped after 2 hours
-  (`pipeline.batch.deadlineSeconds`), and finished Jobs are deleted after a day.
+- **Room.** The pod asks for about 5.5 Gi of memory. A month of trips (3.5 million rows) takes
+  about two minutes. A run is stopped after 2 hours (`pipeline.batch.deadlineSeconds`), and
+  finished Jobs are deleted after a day.
+- **Checking.** `tools/reconcile.sh` only knows files ingested the usual way, and fails on a
+  batch's rows. Check a batch by hand: the file's row count should equal its `source_file` rows in
+  bronze, and its rows in silver plus the rejected count in the `clean` log.
 - **Images.** The Connect image, which is also the batch's Kafka, is the one named in
   `platform/connect/connect.yaml`.
 
@@ -169,9 +173,13 @@ A failed batch is never retried by itself, because what to do depends on the ste
 | `finish` | The tables may hold some of the batch's rows; the files are probably not moved | Look for the batch's files in `source_file` in bronze and silver before running it again, since a rerun adds every row again |
 
 To make a pipeline batch-only, set `pipeline.mode: batch` in its values.yaml: ArgoCD then deploys
-nothing for it, and it runs only when `tools/batch.sh` is called. A pipeline whose stages run all
-the time can be given a batch too (a backfill, say). Its rows go to the same tables, and it does
-not see the ingest ledger, so don't point it at files the running ingest has already taken.
+nothing for it, and it runs only when `tools/batch.sh` is called. Doing that to a pipeline that is
+already running removes its topics, deployments and connectors.
+
+A pipeline whose stages run all the time can be given a batch too (a backfill, say). Put the files
+outside `landing/<name>/`, as in the second and third examples above: the running ingest takes
+anything it finds there first. The batch's rows go to the same tables, and it does not see the
+ingest ledger, so don't point it at files the running ingest has already taken.
 
 Options after the path go to Helm, for example a batch without silver:
 
