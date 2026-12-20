@@ -28,13 +28,44 @@ public final class IngestRunner {
      * A path narrows a once run to one file or folder in the bucket; null means the landing prefix.
      */
     public static void run(Pipeline<?, ?> pipeline, boolean once, String path) throws Exception {
-        String bootstrap = env("KAFKA_BOOTSTRAP_SERVERS", null);
         Duration pollInterval = Duration.ofSeconds(Long.parseLong(env("POLL_SECONDS", "10")));
+        withIngestor(pipeline, ingestor -> {
+            if (once) {
+                if (path == null) {
+                    ingestor.pollOnce();
+                } else {
+                    ingestor.ingestPath(path);
+                }
+                return;
+            }
+            while (true) {
+                try {
+                    ingestor.pollOnce();
+                } catch (Exception e) {
+                    // Files stay in place and are retried on the next poll.
+                    log.error("Poll failed", e);
+                }
+                Thread.sleep(pollInterval);
+            }
+        });
+    }
+
+    /** Moves every file in the ledger to processed/: the end of a batch whose ingest ran with KEEP_FILES. */
+    public static void fileIngested(Pipeline<?, ?> pipeline) throws Exception {
+        withIngestor(pipeline, Ingestor::fileIngested);
+    }
+
+    private interface Task {
+        void run(Ingestor ingestor) throws Exception;
+    }
+
+    private static void withIngestor(Pipeline<?, ?> pipeline, Task task) throws Exception {
+        String bootstrap = env("KAFKA_BOOTSTRAP_SERVERS", null);
 
         Map<String, Object> serde = Map.of(
             "apicurio.registry.url", env("REGISTRY_URL", null),
-            // Schemas are registered from git, not the app.
-            "apicurio.registry.auto-register", false,
+            // Schemas are registered from git, not the app. A batch sets this for its own, empty registry.
+            "apicurio.registry.auto-register", Boolean.parseBoolean(env("REGISTRY_AUTO_REGISTER", "false")),
             // Match our schema to the registered one regardless of JSON formatting.
             "apicurio.registry.canonicalize", true,
             "apicurio.registry.use-specific-avro-reader", true);
@@ -62,8 +93,7 @@ public final class IngestRunner {
             ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
             ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, AvroKafkaDeserializer.class));
 
-        // Credentials come from AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_K
-        // EY.
+        // Credentials come from AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY.
         S3Client s3 = S3Client.builder()
             .endpointOverride(URI.create(env("S3_ENDPOINT", null)))
             .region(Region.US_EAST_1)
@@ -80,24 +110,9 @@ public final class IngestRunner {
             log.info("Loaded ledger with {} files", ledger.size());
 
             var ingestor = new Ingestor(pipeline, s3, env("S3_BUCKET", null), env("S3_PREFIX", null), producer,
-                env("TOPIC", "raw." + pipeline.name()), ledger, Path.of(env("WORK_DIR", "/tmp")));
-            if (once) {
-                if (path == null) {
-                    ingestor.pollOnce();
-                } else {
-                    ingestor.ingestPath(path);
-                }
-                return;
-            }
-            while (true) {
-                try {
-                    ingestor.pollOnce();
-                } catch (Exception e) {
-                    // Files stay in place and are retried on the next poll.
-                    log.error("Poll failed", e);
-                }
-                Thread.sleep(pollInterval);
-            }
+                env("TOPIC", "raw." + pipeline.name()), ledger, Path.of(env("WORK_DIR", "/tmp")),
+                Boolean.parseBoolean(env("KEEP_FILES", "false")));
+            task.run(ingestor);
         }
     }
 

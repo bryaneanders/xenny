@@ -1,4 +1,4 @@
-package xenny.cleaner;
+package xenny;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -21,5 +21,10 @@ class CaughtUpTest {
     void countsAPartitionWithNoCommitFromItsStart() {
         assertEquals(7, CaughtUp.behind(Map.of(P0, 5L, P1, 7L), Map.of(P0, 5L)));
         assertEquals(0, CaughtUp.behind(Map.of(P0, 0L), Map.of()));
+    }
+
+    @Test
+    void ignoresCommitsPastTheTarget() {
+        assertEquals(2, CaughtUp.behind(Map.of(P0, 5L, P1, 7L), Map.of(P0, 9L, P1, 5L)));
     }
 }

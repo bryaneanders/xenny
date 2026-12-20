@@ -9,6 +9,23 @@ stages:
   silver: true # clean.NAME -> Iceberg table silver.NAME
   gold: true   # clickhouse.sql and dashboard.json from the pipeline's folder
 
+# streaming: the stages run all the time, on the cluster's Kafka. batch: nothing runs until
+# tools/batch.sh starts a Job, which brings its own Kafka, registry and Connect and removes them
+# when it ends. It runs ingest, then bronze, clean and silver if they are on.
+mode: streaming
+
+batch:
+  # Set by tools/batch.sh: the run's name, the file or folder to ingest (empty for the whole landing
+  # prefix), and the xenny-connect image, which also serves as the batch's Kafka.
+  run: ""
+  path: ""
+  connectImage: ""
+  registryImage: apicurio/apicurio-registry:3.3.4
+  # How often the sinks commit to their tables. A run ends one or two of these after its last row.
+  commitIntervalMs: 15000
+  # A run still going after this long is stopped and marked failed.
+  deadlineSeconds: 7200
+
 # The pipeline's image; required when ingest or clean is on.
 image: ""
 

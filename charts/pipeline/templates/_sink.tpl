@@ -1,8 +1,7 @@
-{{/* An Iceberg sink: copies every record of FROM.NAME into the table LAYER.NAME. */}}
-{{- define "pipeline.sink" }}
+{{/* The settings of the sink that copies FROM.NAME into the table LAYER.NAME, as JSON. */}}
+{{- define "pipeline.sinkConfig" }}
 {{- $p := .ctx.v.platform }}
 {{- $name := .ctx.name }}
-{{- $connector := printf "%s-%s" .layer $name }}
 {{- $config := dict
   "topics" (printf "%s.%s" .from $name)
   "key.converter" "org.apache.kafka.connect.storage.StringConverter"
@@ -11,7 +10,7 @@
   "iceberg.tables" (printf "%s.%s" .layer $name)
   "iceberg.tables.auto-create-enabled" true
   "iceberg.tables.evolve-schema-enabled" true
-  "iceberg.control.topic" (printf "iceberg.control.%s" $connector)
+  "iceberg.control.topic" (printf "iceberg.control.%s-%s" .layer $name)
   "iceberg.control.commit.interval-ms" 60000
   "iceberg.catalog.type" "rest"
   "iceberg.catalog.uri" $p.catalogUri
@@ -21,6 +20,13 @@
   "iceberg.catalog.s3.path-style-access" true
   "iceberg.catalog.client.region" "us-east-1"
   "iceberg.catalog.s3.staging-dir" "/mnt/staging" }}
+{{- merge (deepCopy (index .ctx.v .layer).config) $config | toJson }}
+{{- end }}
+
+{{/* An Iceberg sink: copies every record of FROM.NAME into the table LAYER.NAME. */}}
+{{- define "pipeline.sink" }}
+{{- $p := .ctx.v.platform }}
+{{- $connector := printf "%s-%s" .layer .ctx.name }}
 ---
 apiVersion: kafka.strimzi.io/v1
 kind: KafkaConnector
@@ -36,7 +42,7 @@ spec:
   # the control topic, so each record is committed exactly once, one snapshot per interval.
   # S3 keys come from the Connect pod's environment; see platform/connect/connect.yaml.
   config:
-    {{- toYaml (merge (deepCopy (index .ctx.v .layer).config) $config) | nindent 4 }}
+    {{- include "pipeline.sinkConfig" . | fromJson | toYaml | nindent 4 }}
 {{/* Used only by this connector; the sink needs a control topic of its own. */}}
 {{ include "pipeline.topic" (dict "ctx" .ctx "topic" (printf "iceberg.control.%s" $connector) "spec" (dict "partitions" 1)) }}
 {{- end }}

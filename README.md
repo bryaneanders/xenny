@@ -11,7 +11,7 @@ bootstrap/        # cluster config, install script, root app-of-apps
 bootstrap/apps/   # one ArgoCD Application per component, and an ApplicationSet for the pipelines
 terraform/        # AWS network and EKS cluster for short cloud sessions
 platform/         # shared infra config (Kafka, schema registry, Iceberg catalog, Kafka Connect, ClickHouse)
-tools/            # port-forwards (ports.sh) and the reconciliation check (reconcile.sh)
+tools/            # port-forwards (ports.sh), the reconciliation check (reconcile.sh), batch runs (batch.sh)
 schemas/          # the framework's own Avro schema (the ingest ledger) and the script that registers schemas
 framework/        # the stages every pipeline shares, and the interface a pipeline plugs into
 charts/pipeline/  # the Kubernetes resources every pipeline is built from
@@ -55,7 +55,8 @@ to read one of its files, and how to check and enrich a record. It is built into
 (`xenny-trips`), which runs either stage depending on its argument (`ingest` or `clean`), so
 pipelines deploy independently of each other. Adding `--once` makes a stage work through what is
 waiting and exit (ingest: the files in the landing prefix, or one file or folder given after
-`--once`; clean: everything in `raw.<name>`), for running it as a batch job.
+`--once`; clean: everything in `raw.<name>`). `tools/batch.sh <pipeline> [path]` uses that to run a
+pipeline once as a Job with a Kafka of its own, with no need for the cluster's.
 
 Each folder in `pipelines/` is a small Helm chart built on `charts/pipeline`, and ArgoCD runs one
 app per folder (`pipeline-<folder>`), side by side. The folder holds:
@@ -82,7 +83,7 @@ A stage that is on still needs its input topic filled: with `ingest` off, someth
 write to `raw.<name>`. Switching a stage off removes its deployment or connector, and any topic
 nothing else uses, but keeps the tables it already wrote.
 [docs/running.md](docs/running.md) covers the ways to run xenny (every stage, some stages, several
-pipelines, one-off runs) and how to add a pipeline. To see what a pipeline deploys:
+pipelines, batches) and how to add a pipeline. To see what a pipeline deploys:
 
 ```sh
 helm dependency build pipelines/trips && helm template pipeline-trips pipelines/trips

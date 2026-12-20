@@ -8,6 +8,7 @@ COPY pipelines/trips/app/target/lib/ lib/
 COPY pipelines/trips/app/target/trips-*.jar trips.jar
 USER 1000
 # Avro only loads generated classes from trusted packages. RocksDB (the cleaner's state store) loads a
-# native library. The stage to run is the container's argument: "ingest" or "clean", with "--once" for a batch run.
+# native library. The stage to run is the container's argument: "ingest" or "clean" ("--once" to stop when
+# caught up), or "finish" to end a batch.
 ENTRYPOINT ["java", "-Dorg.apache.avro.SERIALIZABLE_PACKAGES=xenny", "--enable-native-access=ALL-UNNAMED", \
             "-cp", "trips.jar:lib/*", "xenny.Main"]

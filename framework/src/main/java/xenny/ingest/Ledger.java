@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.Producer;
@@ -58,6 +59,10 @@ final class Ledger {
     void record(String file, LedgerEntry entry) throws Exception {
         producer.send(new ProducerRecord<>(topic, file, entry)).get();
         entries.put(file, entry);
+    }
+
+    Set<String> files() {
+        return entries.keySet();
     }
 
     int size() {

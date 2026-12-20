@@ -1,5 +1,16 @@
+{{- define "pipeline.cleanEnv" }}
+{{- $p := .v.platform -}}
+- {name: KAFKA_BOOTSTRAP_SERVERS, value: {{ $p.kafkaBootstrap | quote }}}
+- {name: REGISTRY_URL, value: "{{ $p.registryUrl }}/apis/registry/v3"}
+{{- range $name, $value := .v.clean.env }}
+- {name: {{ $name }}, value: {{ $value | quote }}}
+{{- end }}
+# A subfolder, so Kafka Streams owns it and can set its permissions.
+- {name: STATE_DIR, value: /state/streams}
+- {name: JAVA_TOOL_OPTIONS, value: {{ .v.clean.javaOptions | quote }}}
+{{- end }}
+
 {{- define "pipeline.clean" }}
-{{- $p := .v.platform }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -19,14 +30,7 @@ spec:
           image: {{ required "pipeline.image is required" .v.image }}
           args: [clean]
           env:
-            - {name: KAFKA_BOOTSTRAP_SERVERS, value: {{ $p.kafkaBootstrap | quote }}}
-            - {name: REGISTRY_URL, value: "{{ $p.registryUrl }}/apis/registry/v3"}
-            {{- range $name, $value := .v.clean.env }}
-            - {name: {{ $name }}, value: {{ $value | quote }}}
-            {{- end }}
-            # A subfolder, so Kafka Streams owns it and can set its permissions.
-            - {name: STATE_DIR, value: /state/streams}
-            - {name: JAVA_TOOL_OPTIONS, value: {{ .v.clean.javaOptions | quote }}}
+            {{- include "pipeline.cleanEnv" . | nindent 12 }}
           ports:
             - {name: metrics, containerPort: 8080}
           volumeMounts:

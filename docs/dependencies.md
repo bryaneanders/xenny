@@ -11,7 +11,7 @@ newer versions are likely fine.
 | Docker (Docker Desktop on macOS) | Runs the k3d dev cluster; local image builds | 29.8 |
 | [k3d](https://k3d.io) | Creates the dev cluster from `bootstrap/k3d-dev.yaml` | 5.9.0 |
 | kubectl | Everything that talks to the cluster | 1.37 |
-| Helm | `bootstrap/install.sh` installs ArgoCD with it; renders a pipeline chart locally | 4.3.1 |
+| Helm | `bootstrap/install.sh` installs ArgoCD with it; renders a pipeline chart locally, and a batch Job for `tools/batch.sh` | 4.3.1 |
 | bash, curl, openssl, base64 | `bootstrap/install.sh` and `tools/*.sh` (macOS's bash 3.2 is enough) | macOS built-ins |
 | AWS CLI v2 | Uploading files to the landing bucket | 2.12 |
 | [DuckDB](https://duckdb.org) CLI | Querying the lake, `sql/explore.sql`, `tools/reconcile.sh`; downloads its `iceberg` and `httpfs` extensions on first use | 2.0.0 |

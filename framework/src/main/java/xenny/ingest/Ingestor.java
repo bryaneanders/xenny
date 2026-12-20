@@ -37,9 +37,11 @@ final class Ingestor {
     private final String topic;
     private final Ledger ledger;
     private final Path workFile;
+    private final boolean keepFiles;
 
+    /** With keepFiles, finished files stay where they are until fileIngested() is called. */
     Ingestor(Pipeline<?, ?> pipeline, S3Client s3, String bucket, String prefix, Producer<String, Object> producer,
-             String topic, Ledger ledger, Path workDir) {
+             String topic, Ledger ledger, Path workDir, boolean keepFiles) {
         this.pipeline = pipeline;
         this.s3 = s3;
         this.bucket = bucket;
@@ -48,6 +50,7 @@ final class Ingestor {
         this.topic = topic;
         this.ledger = ledger;
         this.workFile = workDir.resolve("current");
+        this.keepFiles = keepFiles;
     }
 
     /** Ingests every file currently in the prefix (not its subfolders). */
@@ -113,8 +116,18 @@ final class Ingestor {
 
         // Only after every row is acknowledged, so a crash before this point re-ingests the file.
         ledger.record(key, new LedgerEntry(sha256, rows, Instant.now()));
-        move(key, "processed/");
+        if (!keepFiles) {
+            move(key, "processed/");
+        }
         log.info("Ingested {}: {} rows", key, rows);
+    }
+
+    /** Moves every file in the ledger to processed/. */
+    void fileIngested() {
+        for (String key : ledger.files()) {
+            move(key, "processed/");
+            log.info("Moved {} to processed/", key);
+        }
     }
 
     /** Sends every row and waits for all acknowledgements. Returns the row count. */

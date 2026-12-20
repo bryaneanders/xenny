@@ -1,5 +1,18 @@
+{{/* The settings ingest reads; the last step of a batch reads them too, to file what was ingested. */}}
+{{- define "pipeline.ingestEnv" }}
+{{- $p := .v.platform -}}
+- {name: KAFKA_BOOTSTRAP_SERVERS, value: {{ $p.kafkaBootstrap | quote }}}
+- {name: REGISTRY_URL, value: "{{ $p.registryUrl }}/apis/registry/v3"}
+- {name: S3_ENDPOINT, value: {{ $p.s3Endpoint | quote }}}
+- {name: S3_BUCKET, value: {{ $p.landingBucket | quote }}}
+- {name: S3_PREFIX, value: {{ .name }}/}
+- {name: TOPIC, value: raw.{{ .name }}}
+- {name: LEDGER_TOPIC, value: {{ include "pipeline.ledgerTopic" . }}}
+- {name: WORK_DIR, value: /work}
+- {name: JAVA_TOOL_OPTIONS, value: {{ .v.ingest.javaOptions | quote }}}
+{{- end }}
+
 {{- define "pipeline.ingest" }}
-{{- $p := .v.platform }}
 {{ include "pipeline.topic" (dict "ctx" . "topic" (include "pipeline.ledgerTopic" .) "spec" (dict "partitions" 1 "config" (dict "cleanup.policy" "compact"))) }}
 ---
 apiVersion: apps/v1
@@ -24,15 +37,7 @@ spec:
           # The image holds every stage of the pipeline; this runs one.
           args: [ingest]
           env:
-            - {name: KAFKA_BOOTSTRAP_SERVERS, value: {{ $p.kafkaBootstrap | quote }}}
-            - {name: REGISTRY_URL, value: "{{ $p.registryUrl }}/apis/registry/v3"}
-            - {name: S3_ENDPOINT, value: {{ $p.s3Endpoint | quote }}}
-            - {name: S3_BUCKET, value: {{ $p.landingBucket | quote }}}
-            - {name: S3_PREFIX, value: {{ .name }}/}
-            - {name: TOPIC, value: raw.{{ .name }}}
-            - {name: LEDGER_TOPIC, value: {{ include "pipeline.ledgerTopic" . }}}
-            - {name: WORK_DIR, value: /work}
-            - {name: JAVA_TOOL_OPTIONS, value: {{ .v.ingest.javaOptions | quote }}}
+            {{- include "pipeline.ingestEnv" . | nindent 12 }}
           # AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, created by bootstrap/install.sh.
           envFrom:
             - secretRef: {name: s3-credentials}

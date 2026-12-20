@@ -3,6 +3,9 @@
 {{- $v := .Values.pipeline -}}
 {{- $s := $v.stages -}}
 {{- $ctx := dict "name" .Chart.Name "v" $v "Files" .Files -}}
+{{- if $v.batch.run }}
+{{ include "pipeline.batch" $ctx }}
+{{- else if ne $v.mode "batch" }}
 {{ include "pipeline.schemas" $ctx }}
 {{- if or $s.ingest $s.bronze $s.clean }}
 {{ include "pipeline.topic" (dict "ctx" $ctx "topic" (printf "raw.%s" .Chart.Name) "spec" $v.topics.raw) }}
@@ -28,6 +31,7 @@
 {{- end }}
 {{- if $s.gold }}
 {{ include "pipeline.gold" $ctx }}
+{{- end }}
 {{- end }}
 {{- end }}
 

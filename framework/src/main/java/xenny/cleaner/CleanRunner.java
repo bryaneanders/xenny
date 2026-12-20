@@ -4,6 +4,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 import com.sun.net.httpserver.HttpServer;
 import io.apicurio.registry.serde.avro.AvroSerde;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.binder.kafka.KafkaStreamsMetrics;
 import io.micrometer.prometheusmetrics.PrometheusConfig;
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
@@ -23,6 +24,7 @@ import org.apache.kafka.streams.KafkaStreams;
 import org.apache.kafka.streams.StreamsConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import xenny.CaughtUp;
 import xenny.Pipeline;
 import xenny.SerdeFactory;
 
@@ -38,8 +40,8 @@ public final class CleanRunner {
         String bootstrap = env("KAFKA_BOOTSTRAP_SERVERS");
         Map<String, Object> serde = Map.of(
             "apicurio.registry.url", env("REGISTRY_URL"),
-            // Schemas are registered from git, not the app.
-            "apicurio.registry.auto-register", false,
+            // Schemas are registered from git, not the app. A batch sets this for its own, empty registry.
+            "apicurio.registry.auto-register", "true".equals(System.getenv("REGISTRY_AUTO_REGISTER")),
             // Match our schema to the registered one regardless of JSON formatting.
             "apicurio.registry.canonicalize", true,
             "apicurio.registry.use-specific-avro-reader", true);
@@ -88,7 +90,11 @@ public final class CleanRunner {
             try (var admin = Admin.create(adminConfig)) {
                 while (!stopped.await(2, TimeUnit.SECONDS)) {
                     if (CaughtUp.check(admin, name + "-cleaner", Cleaner.raw(name))) {
-                        log.info("Caught up with {}", Cleaner.raw(name));
+                        // The run's only record of its rejects: their topic goes when the batch's Kafka does.
+                        double rejected = metrics.find(name + ".rejected").counters().stream()
+                            .mapToDouble(Counter::count).sum();
+                        log.info("Caught up with {}: {} cleaned, {} rejected", Cleaner.raw(name),
+                            (long) metrics.counter(name + ".cleaned").count(), (long) rejected);
                         streams.close(Duration.ofSeconds(20));
                         return;
                     }
