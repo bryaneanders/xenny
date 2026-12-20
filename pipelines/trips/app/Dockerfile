@@ -1,0 +1,13 @@
+# Packages jars Maven has already built. From the repo root:
+#   mvn -B package -pl pipelines/trips/app -am -DskipTests
+#   docker build -f pipelines/trips/app/Dockerfile -t xenny-trips:dev .
+FROM eclipse-temurin:25-jre
+WORKDIR /app
+# Dependencies first: they change less often than our code, so this layer is usually cached.
+COPY pipelines/trips/app/target/lib/ lib/
+COPY pipelines/trips/app/target/trips-*.jar trips.jar
+USER 1000
+# Avro only loads generated classes from trusted packages. RocksDB (the cleaner's state store) loads a
+# native library. The stage to run ("ingest" or "clean") is the container's argument.
+ENTRYPOINT ["java", "-Dorg.apache.avro.SERIALIZABLE_PACKAGES=xenny", "--enable-native-access=ALL-UNNAMED", \
+            "-cp", "trips.jar:lib/*", "xenny.Main"]

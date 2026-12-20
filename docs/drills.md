@@ -60,8 +60,15 @@ ch_ingest() { curl -sS -u "ingest:$CH_INGEST" http://localhost:8123/ --data-bina
 # ArgoCD puts back anything changed by hand. To stop a component on purpose, turn off auto-sync for
 # its app first (and for root, which would turn it back on). resume turns it all back on, and ArgoCD
 # then undoes the manual changes.
-pause() { for app in root "$1"; do kubectl -n argocd patch application "$app" --type json -p '[{"op":"remove","path":"/spec/syncPolicy/automated"}]'; done; }
-resume() { kubectl apply -f bootstrap/root.yaml; }
+pause() {
+  # The ApplicationSet controller would turn a pipeline app's automation back on, so stop it too.
+  kubectl -n argocd scale deployment argocd-applicationset-controller --replicas=0
+  for app in root "$1"; do kubectl -n argocd patch application "$app" --type json -p '[{"op":"remove","path":"/spec/syncPolicy/automated"}]'; done
+}
+resume() {
+  kubectl -n argocd scale deployment argocd-applicationset-controller --replicas=1
+  kubectl apply -f bootstrap/root.yaml
+}
 ```
 
 Don't run `bootstrap/install.sh` while an app is paused: it reapplies the root app mid-drill.
@@ -157,7 +164,7 @@ tools/reconcile.sh
   ones the cleaner wrote again.
 - What I changed: `consumer.isolation.level: read_committed` for all Connect sinks
   (`platform/connect/connect.yaml`). The cleaner got 2Gi of memory: at 1Gi, RocksDB had no file
-  cache left and the cleaner slowed to a crawl (`pipelines/trips/cleaner.yaml`). The duplicates stay in
+  cache left and the cleaner slowed to a crawl (`clean.javaOptions` in `charts/pipeline/values.yaml`). The duplicates stay in
   silver until drill 8 rebuilds it.
 
 **Log** (the planned run)
@@ -339,7 +346,7 @@ before anything writes it.
 2. Consumers. Silver needs nothing: the sink adds new fields to the Iceberg table by itself
    (`evolve-schema-enabled`). ClickHouse ignores Avro fields its tables don't have, so it needs
    the column on `trips.trips`. Its Kafka queue table also needs to be recreated, because
-   ClickHouse can't alter that kind of table. Update `pipelines/trips/clickhouse.yaml` for fresh
+   ClickHouse can't alter that kind of table. Update `pipelines/trips/clickhouse.sql` for fresh
    installs, and migrate the running tables by hand: add the column, then drop and recreate
    `trips_mv` and `trips_queue`. The read position is kept by Kafka, so nothing is lost.
 3. Producer. Set the field in the cleaner (`Cleaner.toClean`) and add a test. Pushing the schema

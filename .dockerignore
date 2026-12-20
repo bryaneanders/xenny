@@ -4,6 +4,6 @@
 *.duckdb
 # Build output, except what the Dockerfiles copy in.
 **/target/
-!apps/*/target/lib/
-!apps/*/target/*.jar
+!pipelines/*/app/target/lib/
+!pipelines/*/app/target/*.jar
 !apps/connect/target/plugins/

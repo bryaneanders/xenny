@@ -8,13 +8,15 @@ Xenny is a modularized and extensible streaming data ingestion framework running
 
 ```
 bootstrap/        # cluster config, install script, root app-of-apps
-bootstrap/apps/   # one ArgoCD Application per component
+bootstrap/apps/   # one ArgoCD Application per component, and an ApplicationSet for the pipelines
+terraform/        # AWS network and EKS cluster for short cloud sessions
 platform/         # shared infra config (Kafka, schema registry, Iceberg catalog, Kafka Connect, ClickHouse)
 tools/            # port-forwards (ports.sh) and the reconciliation check (reconcile.sh)
 schemas/          # Avro schemas, one per registry subject; registered by a Job on sync
-pipelines/trips/  # topics, deployments, connectors, ClickHouse tables and dashboard for the trips dataset
-apps/ingest/      # ingest service: files in landing/trips/ -> raw.trips
-apps/cleaner/     # Kafka Streams app: raw.trips -> clean.trips (valid) and dlq.trips (rejected)
+framework/        # the stages every pipeline shares, and the interface a pipeline plugs into
+charts/pipeline/  # the Kubernetes resources every pipeline is built from
+pipelines/trips/  # the trips pipeline: stage switches and settings, ClickHouse tables, dashboard
+pipelines/trips/app/  # the trips plug-in (file reader, rules, zone join) and its image
 apps/connect/     # Kafka Connect image with the Iceberg sink and Apicurio converter
 sql/              # DuckDB scripts for querying and exploring the lake
 ```
@@ -37,6 +39,49 @@ The cleaner drops duplicate rows, joins zone names from `ref.zones`, and rejects
 consumer lag and rejects by rule; "NYC taxi trips" shows the gold tables.
 
 ArgoCD syncs `main` from GitHub, so changes take effect once pushed.
+
+## Framework and pipelines
+
+`framework/` runs the two stages that need code and are the same for every dataset:
+
+- **ingest** polls a landing prefix, sends each file's rows to `raw.<name>` once, and records the
+  file in the ledger.
+- **clean** drops duplicate keys, then sends each record to `clean.<name>`, or to `dlq.<name>` with
+  a `rule` header.
+
+A pipeline plugs in by implementing `xenny.Pipeline` (see
+[TripsPipeline.java](pipelines/trips/app/src/main/java/xenny/trips/TripsPipeline.java)): its name, how
+to read one of its files, and how to check and enrich a record. It is built into its own image
+(`xenny-trips`), which runs either stage depending on its argument (`ingest` or `clean`), so
+pipelines deploy independently of each other.
+
+Each folder in `pipelines/` is a small Helm chart built on `charts/pipeline`, and ArgoCD runs one
+app per folder (`pipeline-<folder>`), side by side. The folder holds:
+
+| File | Purpose |
+|---|---|
+| `Chart.yaml` | Its `name` is the pipeline's name, used for topics, tables and deployments |
+| `values.yaml` | Which stages run, the image, and anything that differs from the defaults in `charts/pipeline/values.yaml` |
+| `clickhouse.sql`, `dashboard.json` | Gold: the ClickHouse tables and Grafana dashboard. Optional |
+| `app/` | The plug-in's source and Dockerfile |
+
+The stages are switched on and off under `pipeline.stages`:
+
+| Stage | Does | Creates |
+|---|---|---|
+| `ingest` | landing files → `raw.<name>` | ingest deployment, ledger topic |
+| `bronze` | `raw.<name>` → Iceberg `bronze.<name>` | sink connector |
+| `clean` | `raw.<name>` → `clean.<name>`, `dlq.<name>` | cleaner deployment, its monitor and reject-rate alert |
+| `silver` | `clean.<name>` → Iceberg `silver.<name>` | sink connector |
+| `gold` | `clean.<name>` → ClickHouse and Grafana | DDL Job, dashboard |
+
+A stage that is on still needs its input topic filled: with `ingest` off, something else must
+write to `raw.<name>`. Switching a stage off removes its deployment or connector but keeps the data
+it already wrote. To see what a pipeline deploys:
+
+```sh
+helm dependency build pipelines/trips && helm template pipeline-trips pipelines/trips
+```
 
 ## Dev cluster (MacBook)
 
@@ -78,13 +123,52 @@ kubectl -n monitoring create secret generic alertmanager-ntfy --from-literal=url
 ./bootstrap/install.sh
 ```
 
-Images (`apps/*`) are built by CI (`.github/workflows/images.yml`) and pushed to GHCR
+## Cloud cluster (EKS)
+
+`terraform/` builds an EKS cluster for short sessions: create it, run the same stack on it, destroy
+it. Terraform stops at the cluster boundary, and ArgoCD installs everything inside it from `main`,
+exactly as on the dev cluster. Requires Terraform and AWS credentials. It costs roughly $0.45 an
+hour while up.
+
+| File | Creates |
+|---|---|
+| `versions.tf` | Nothing: Terraform and AWS provider version pins, region and default tags |
+| `variables.tf` | Nothing: region (`us-west-2`), cluster name, Kubernetes version, node type and count (2 x `m7g.xlarge`) |
+| `vpc.tf` | VPC, two public subnets, internet gateway and route table. No NAT gateway: nodes get public IPs for outbound pulls |
+| `iam.tf` | Roles for the control plane, the nodes and the EBS CSI driver |
+| `eks.tf` | The cluster, one node group in a single zone, and the add-ons: pod networking, kube-proxy, CoreDNS, Pod Identity, and the EBS CSI driver with a default gp3 storage class |
+| `outputs.tf` | Nothing: prints the command that points `kubectl` at the cluster |
+
+```sh
+cd terraform
+terraform init
+terraform apply      # about 15 minutes
+aws eks update-kubeconfig --region us-west-2 --name xenny --alias xenny-eks
+cd .. && ./bootstrap/install.sh
+```
+
+`install.sh` and everything in `tools/` act on the current kube context, which is now `xenny-eks`.
+
+To delete it, destroy the cluster and then the volumes its pods claimed. The CSI driver created
+those, so Terraform doesn't know about them, but it tagged each one `cluster=xenny`:
+
+```sh
+terraform destroy
+aws ec2 describe-volumes --region us-west-2 --filters Name=tag:cluster,Values=xenny \
+  --query 'Volumes[].VolumeId' --output text | xargs -n1 aws ec2 delete-volume --region us-west-2 --volume-id
+kubectl config delete-context xenny-eks
+kubectl config use-context k3d-xenny
+```
+
+## Images
+
+Images (one per pipeline, plus `apps/connect`) are built by CI (`.github/workflows/images.yml`) and pushed to GHCR
 (`ghcr.io/bryaneanders/xenny-*`) on push to `main`. One job runs the Maven build and tests and is the
 only one that downloads dependencies; each image changed since its last deploy is then packaged from
-that job's cache, scanned, and pushed. CI then commits the new `sha-<commit>` tag to the manifest that
-uses it, and ArgoCD deploys it.
+that job's cache, scanned, and pushed. CI then commits the new `sha-<commit>` tag to the manifests that
+use it, and ArgoCD deploys it.
 To build an image locally, run Maven first (the Dockerfiles copy in its output), e.g.
-`mvn -B package -pl apps/cleaner -am -DskipTests`, then the `docker build` line at the top of the Dockerfile.
+`mvn -B package -pl pipelines/trips/app -am -DskipTests`, then the `docker build` line at the top of the Dockerfile.
 Pull before your next commit to pick up that change.
 
 ## Ingesting a file
@@ -142,7 +226,7 @@ SELECT count(*) FROM lake.bronze.trips;"
 
 ## ClickHouse (gold)
 
-`pipelines/trips/clickhouse.yaml` holds the trips DDL; a Job applies it after every sync.
+`pipelines/trips/clickhouse.sql` holds the trips DDL; a Job applies it after every sync.
 `trips.trips_queue` reads `clean.trips` (consumer group `clickhouse-trips`), a materialized view moves
 each batch into `trips.trips`, and `trips.zone_hourly` (trips and money per pickup zone per hour)
 is recomputed from `trips.trips FINAL` every minute, so redelivered records never count twice.
@@ -178,7 +262,7 @@ change or failure drill. (Bronze stands in for `raw.trips`, which only keeps 7 d
 
 ## Alerts
 
-Alerts labeled `notify=phone` (`platform/kafka/alerts.yaml`, `pipelines/trips/alerts.yaml`) are
+Alerts labeled `notify=phone` (`platform/kafka/alerts.yaml`, the reject-rate rule in `charts/pipeline`) are
 sent to a private [ntfy](https://ntfy.sh) topic. Install the ntfy app and subscribe to the topic
 this prints:
 

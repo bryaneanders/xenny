@@ -1,0 +1,71 @@
+# Defaults for every pipeline. A pipeline overrides them under `pipeline:` in its own values.yaml.
+
+# Which stages run. Turning one off removes its resources; the stages left on still need their
+# input topic to be filled by something.
+stages:
+  ingest: true # landing files -> raw.NAME
+  bronze: true # raw.NAME -> Iceberg table bronze.NAME
+  clean: true  # raw.NAME -> clean.NAME and dlq.NAME
+  silver: true # clean.NAME -> Iceberg table silver.NAME
+  gold: true   # clickhouse.sql and dashboard.json from the pipeline's folder
+
+# The pipeline's image; required when ingest or clean is on.
+image: ""
+
+# The shared services in this cluster.
+platform:
+  kafkaCluster: xenny
+  kafkaBootstrap: xenny-kafka-bootstrap.kafka:9092
+  registryUrl: http://apicurio-registry.kafka:8080
+  s3Endpoint: http://seaweedfs-all-in-one.lake:8333
+  landingBucket: landing
+  catalogUri: http://lakekeeper.lake:8181/catalog
+  warehouse: xenny
+  clickhouseHost: clickhouse-xenny
+  clickhouseImage: clickhouse/clickhouse-server:26.8.36.3
+
+# Topic settings. Config values are strings: Helm would print a large number as 6.048e+08.
+topics:
+  raw:
+    partitions: 6
+    # 7 days: a buffer for downstream consumers. Bronze and the files in processed/ already
+    # archive every row; see "Replaying files" in the README.
+    config: {retention.ms: "604800000"}
+  clean:
+    partitions: 6
+  # Kept forever so rejects can be replayed after a rule change.
+  dlq:
+    partitions: 1
+    config: {retention.ms: "-1"}
+  # Other topics the clean stage needs (e.g. reference data), as name: spec.
+  extra: {}
+
+ingest:
+  # Files already ingested. Defaults to ingest.ledger.NAME.
+  ledgerTopic: ""
+  # Half for the heap: reading files and the Kafka and S3 clients also use memory outside it.
+  javaOptions: -XX:MaxRAMPercentage=50
+  resources:
+    requests: {memory: 1Gi, cpu: 500m}
+    limits: {memory: 1Gi}
+  # Holds the file being ingested.
+  workSize: 1Gi
+
+clean:
+  # Extra environment variables for the pipeline's own checks, as NAME: value.
+  env: {}
+  # A quarter for the heap. The rest is for RocksDB, which uses memory outside the heap and reads
+  # through the file cache; that cache counts against the limit, and the cleaner crawls without it.
+  javaOptions: -XX:MaxRAMPercentage=25
+  resources:
+    requests: {memory: 2Gi, cpu: 500m}
+    limits: {memory: 2Gi}
+  stateSize: 2Gi
+  # Alert when more than this share of records is rejected for 2 minutes.
+  rejectRateAlert: 0.05
+
+# Extra connector settings (e.g. transforms), merged over the defaults.
+bronze:
+  config: {}
+silver:
+  config: {}

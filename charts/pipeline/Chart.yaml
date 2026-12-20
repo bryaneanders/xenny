@@ -1,0 +1,6 @@
+# The resources every pipeline is built from. Each folder in pipelines/ is a small chart that
+# includes these templates and supplies its own values, ClickHouse tables and dashboard.
+apiVersion: v2
+name: pipeline
+type: library
+version: 0.1.0

@@ -108,7 +108,7 @@ WITH d AS (
 )
 SELECT vendor_id, diff, count(*) AS rows FROM d WHERE abs(diff) > 0.01 GROUP BY ALL ORDER BY rows DESC LIMIT 10;
 
--- 11. Putting it together: the cleaner's rules (apps/cleaner/.../Cleaner.java) and how many rows each rejects.
+-- 11. Putting it together: the cleaner's rules (pipelines/trips/app/.../TripsPipeline.java) and how many rows each rejects.
 --     Zero distance, payment type 0, rate code 99 and zones 264/265 are all kept: they're real trips.
 WITH checks AS (
   SELECT fare_amount < 0 OR total_amount < 0                     AS reversal,

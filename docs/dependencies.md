@@ -11,14 +11,15 @@ newer versions are likely fine.
 | Docker (Docker Desktop on macOS) | Runs the k3d dev cluster; local image builds | 29.8 |
 | [k3d](https://k3d.io) | Creates the dev cluster from `bootstrap/k3d-dev.yaml` | 5.9.0 |
 | kubectl | Everything that talks to the cluster | 1.37 |
-| Helm | `bootstrap/install.sh` installs ArgoCD with it | 4.3.1 |
+| Helm | `bootstrap/install.sh` installs ArgoCD with it; renders a pipeline chart locally | 4.3.1 |
 | bash, curl, openssl, base64 | `bootstrap/install.sh` and `tools/*.sh` (macOS's bash 3.2 is enough) | macOS built-ins |
 | AWS CLI v2 | Uploading files to the landing bucket | 2.12 |
 | [DuckDB](https://duckdb.org) CLI | Querying the lake, `sql/explore.sql`, `tools/reconcile.sh`; downloads its `iceberg` and `httpfs` extensions on first use | 2.0.0 |
 | Java 25 (Temurin) and Maven | Building and testing the apps, and before building an image locally (CI builds the published images) | 25.0.4, Maven 3.10 |
 | git | Changes reach the cluster through GitHub | 2.37 |
 
-Optional: the [ntfy](https://ntfy.sh) app to receive alerts, and a SQL client such as DataGrip
+Optional: [Terraform](https://developer.hashicorp.com/terraform) 1.17 and AWS credentials, for the
+cloud cluster in `terraform/`. Also the [ntfy](https://ntfy.sh) app to receive alerts, and a SQL client such as DataGrip
 (with DuckDB JDBC driver `org.duckdb:duckdb_jdbc` 2.0.0.1) for the lake.
 
 **Machine:** give Docker at least 16 GB of memory; the cluster's pods request about 12.5 GB.
@@ -32,7 +33,7 @@ The cluster and tools reach these at install time or while running:
 | Service | Used for |
 |---|---|
 | GitHub (`github.com/bryaneanders/xenny`) | ArgoCD syncs the cluster from `main`; Actions runs CI |
-| GitHub Container Registry (`ghcr.io/bryaneanders`) | The `xenny-ingest`, `xenny-cleaner` and `xenny-connect` images, built by CI |
+| GitHub Container Registry (`ghcr.io/bryaneanders`) | The `xenny-trips` and `xenny-connect` images, built by CI |
 | Docker Hub, quay.io | Platform images (Kafka, ClickHouse, Grafana, ...) |
 | Helm chart repositories | Listed in `bootstrap/apps/*.yaml` and `bootstrap/install.sh` |
 | TLC CloudFront (`d37ci6vzurychx.cloudfront.net`) | Trip files, and the zone lookup CSV the cleaner downloads each time it starts |

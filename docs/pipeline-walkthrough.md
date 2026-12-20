@@ -149,7 +149,7 @@ The `bronze-trips` Kafka Connect sink copies every `raw.trips` record into the I
 ## 4. Clean (raw.trips → cleaner → clean.trips and dlq.trips)
 
 The cleaner (Kafka Streams) drops duplicate rows, looks up the zone names, and checks four rules
-(see [Cleaner.java](../apps/cleaner/src/main/java/xenny/cleaner/Cleaner.java)):
+(see [TripsPipeline.java](../pipelines/trips/app/src/main/java/xenny/trips/TripsPipeline.java)):
 
 | Rule | Rejects a trip when |
 |---|---|
@@ -218,7 +218,7 @@ The `silver-trips` sink copies `clean.trips` into `silver.trips`, the same way b
 
 ClickHouse reads `clean.trips` into `trips.trips` and `dlq.trips` into `trips.rejects`, and
 recomputes the gold table `trips.zone_hourly` from them every minute
-(see [clickhouse.yaml](../pipelines/trips/clickhouse.yaml)). You can run these queries in the
+(see [clickhouse.sql](../pipelines/trips/clickhouse.sql)). You can run these queries in the
 browser at http://localhost:8123/play too (user `grafana`, password `$CH_PASSWORD`).
 
 **Check it.**

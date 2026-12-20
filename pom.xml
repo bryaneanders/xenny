@@ -11,9 +11,9 @@
 
   <modules>
     <module>schemas</module>
-    <module>apps/ingest</module>
+    <module>framework</module>
     <module>apps/connect</module>
-    <module>apps/cleaner</module>
+    <module>pipelines/trips/app</module>
   </modules>
 
   <properties>
@@ -38,6 +38,11 @@
       <dependency>
         <groupId>xenny</groupId>
         <artifactId>schemas</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>xenny</groupId>
+        <artifactId>framework</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>

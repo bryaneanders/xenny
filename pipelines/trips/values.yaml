@@ -1,0 +1,40 @@
+# NYC yellow taxi trips. Defaults for everything not set here are in charts/pipeline/values.yaml.
+pipeline:
+  stages:
+    ingest: true # landing/trips/*.parquet -> raw.trips
+    bronze: true # raw.trips -> bronze.trips
+    clean: true  # raw.trips -> clean.trips and dlq.trips
+    silver: true # clean.trips -> silver.trips
+    gold: true   # clean.trips -> ClickHouse (clickhouse.sql) and the Grafana dashboard (dashboard.json)
+
+  # CI updates this tag on each push to main; see .github/workflows/images.yml.
+  image: ghcr.io/bryaneanders/xenny-trips:sha-ccc0629
+
+  topics:
+    extra:
+      # Zone lookup, keyed by location ID; loaded by the cleaner at startup.
+      ref.zones:
+        partitions: 1
+        config: {cleanup.policy: compact}
+
+  ingest:
+    # Predates per-pipeline ledgers; kept so the files already ingested stay recorded.
+    ledgerTopic: ingest.ledger
+
+  clean:
+    env:
+      ZONES_URL: https://d37ci6vzurychx.cloudfront.net/misc/taxi_zone_lookup.csv
+
+  bronze:
+    config:
+      # Connect has no microsecond timestamp type, so these arrive as plain longs; make them timestamps again.
+      # (clean.trips times are timestamp-millis, which Connect reads as timestamps, so silver needs none.)
+      transforms: pickupTime,dropoffTime
+      transforms.pickupTime.type: org.apache.kafka.connect.transforms.TimestampConverter$Value
+      transforms.pickupTime.field: pickup_time
+      transforms.pickupTime.target.type: Timestamp
+      transforms.pickupTime.unix.precision: microseconds
+      transforms.dropoffTime.type: org.apache.kafka.connect.transforms.TimestampConverter$Value
+      transforms.dropoffTime.field: dropoff_time
+      transforms.dropoffTime.target.type: Timestamp
+      transforms.dropoffTime.unix.precision: microseconds

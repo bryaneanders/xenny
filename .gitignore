@@ -7,8 +7,10 @@ build/
 .gradle/
 *.class
 
-# Helm
+# Helm: dependencies are rebuilt from charts/ on every render
 charts/*.tgz
+pipelines/*/charts/
+pipelines/*/Chart.lock
 
 # Terraform
 .terraform/

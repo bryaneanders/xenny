@@ -1,0 +1,44 @@
+# One Application per folder in pipelines/, each a Helm chart built on charts/pipeline.
+# Add a folder to add a pipeline. Removing one removes its Application but leaves its topics
+# and deployments in place, so data is never deleted by accident.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: pipelines
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: https://github.com/bryaneanders/xenny.git
+        revision: main
+        directories:
+          - path: pipelines/*
+  template:
+    metadata:
+      name: "pipeline-{{ .path.basename }}"
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/bryaneanders/xenny.git
+        targetRevision: main
+        path: "{{ .path.path }}"
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: pipelines
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+          - ServerSideApply=true
+          # The Strimzi CRDs may not exist yet on a fresh cluster.
+          - SkipDryRunOnMissingResource=true
+        retry:
+          limit: -1
+          backoff:
+            duration: 10s
+            factor: 2
+            maxDuration: 3m

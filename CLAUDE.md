@@ -11,15 +11,17 @@ file through every stage, and [docs/drills.md](docs/drills.md) is the failure-dr
   (scale down, stop a connector), pause its app first. [docs/drills.md](docs/drills.md) has the
   `pause` and `resume` helpers.
 - Never run `bootstrap/install.sh` while ArgoCD automation is paused.
-- CI builds an image only when `apps/**`, `schemas/**`, `pom.xml`, `.mvn/**`, `.dockerignore` or the
-  workflow changes. It then commits the new `sha-…` tag to the manifest, so pull before committing.
+- CI builds an image only when `apps/**`, `framework/**`, `pipelines/*/app/**`, `schemas/**`, `pom.xml`,
+  `.mvn/**`, `.dockerignore` or the workflow changes. It then commits the new `sha-…` tag to the manifest, so pull before committing.
   Don't edit image tags by hand.
 - I commit and push myself. Don't commit, push, or open PRs unless I ask.
 
 ## Checking your work
 
-- Java (`apps/`, `schemas/`): `mvn -B verify`, which is the same command CI runs.
+- Java (`apps/`, `framework/`, `pipelines/*/app/`, `schemas/`): `mvn -B verify`, which is the same command CI runs.
 - Manifests: `kubectl apply --dry-run=server -f <file>` against the running cluster.
+- Pipelines: `helm dependency build pipelines/<name>`, then pipe `helm template pipeline-<name> pipelines/<name>`
+  into the same dry run.
 - Data: `tools/reconcile.sh` must print PASS after any pipeline change or drill.
 - `tools/ports.sh <names>` opens port-forwards. Kill a forward by its PID, not with `pkill`,
   because I keep my own forwards open.
