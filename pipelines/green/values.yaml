@@ -9,7 +9,7 @@ pipeline:
     gold: true    # clean.green -> ClickHouse (clickhouse.sql) and the Grafana dashboard (dashboard.json)
 
   # CI updates this tag on each push to main; see .github/workflows/images.yml.
-  image: ghcr.io/bryaneanders/xenny-green:sha-0000000
+  image: ghcr.io/bryaneanders/xenny-green:sha-8cda096
 
   topics:
     extra:
