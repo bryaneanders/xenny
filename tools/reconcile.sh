@@ -3,8 +3,11 @@
 #   file rows = bronze unique rows = silver + DLQ = ClickHouse trips, and gold total = silver total.
 # Bronze stands in for raw.trips, which keeps only 7 days; extra bronze rows are ingest duplicates.
 # Exits non-zero if any check fails. Needs duckdb and curl; starts its own port-forwards.
+#   tools/reconcile.sh [pipeline]   trips unless another is named
+# The pipeline's ClickHouse database must be named after it, with tables trips, rejects and zone_hourly.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+P=${1:-trips}
 
 secret() { kubectl -n "$1" get secret "$2" -o jsonpath="{.data.$3}" | base64 -d; }
 export AWS_ACCESS_KEY_ID=$(secret pipelines s3-credentials AWS_ACCESS_KEY_ID)
@@ -27,22 +30,22 @@ done
 export CH_CSV=$(mktemp)
 curl -sSf -u "grafana:$CH_PASSWORD" http://localhost:8123/ --data-binary "
   SELECT source_file, sum(dlq) AS dlq, sum(clickhouse) AS clickhouse,
-         (SELECT sum(trips) FROM trips.zone_hourly) AS gold
-  FROM (SELECT source_file, count() AS dlq, 0 AS clickhouse FROM trips.rejects FINAL GROUP BY source_file
+         (SELECT sum(trips) FROM $P.zone_hourly) AS gold
+  FROM (SELECT source_file, count() AS dlq, 0 AS clickhouse FROM $P.rejects FINAL GROUP BY source_file
         UNION ALL
-        SELECT source_file, 0, count() FROM trips.trips FINAL GROUP BY source_file)
+        SELECT source_file, 0, count() FROM $P.trips FINAL GROUP BY source_file)
   GROUP BY source_file
   FORMAT CSVWithNames" >"$CH_CSV"
 
 duckdb -box -init sql/lake.sql -c "
 CREATE TEMP TABLE r AS
 WITH files AS (
-  SELECT 'trips/' || parse_filename(filename) AS source_file, count(*) AS file_rows
-  FROM read_parquet('s3://landing/processed/trips/*.parquet', filename = true) GROUP BY ALL),
+  SELECT '$P/' || parse_filename(filename) AS source_file, count(*) AS file_rows
+  FROM read_parquet('s3://landing/processed/$P/*.parquet', filename = true) GROUP BY ALL),
 bronze AS (
   SELECT source_file, count(*) AS bronze, count(DISTINCT row_number) AS bronze_unique
-  FROM lake.bronze.trips GROUP BY ALL),
-silver AS (SELECT source_file, count(*) AS silver FROM lake.silver.trips GROUP BY ALL),
+  FROM lake.bronze.$P GROUP BY ALL),
+silver AS (SELECT source_file, count(*) AS silver FROM lake.silver.$P GROUP BY ALL),
 ch AS (FROM read_csv(getenv('CH_CSV')))
 -- coalesce: a file whose rows were all rejected has no silver rows.
 SELECT source_file, file_rows, bronze_unique, bronze - bronze_unique AS bronze_dups,

@@ -27,7 +27,7 @@ spec:
     spec:
       containers:
         - name: cleaner
-          image: {{ required "pipeline.image is required" .v.image }}
+          image: {{ include "pipeline.image" (dict "ctx" . "stage" "clean") }}
           args: [clean]
           env:
             {{- include "pipeline.cleanEnv" . | nindent 12 }}

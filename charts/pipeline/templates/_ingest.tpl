@@ -33,8 +33,8 @@ spec:
     spec:
       containers:
         - name: ingest
-          image: {{ required "pipeline.image is required" .v.image }}
-          # The image holds every stage of the pipeline; this runs one.
+          image: {{ include "pipeline.image" (dict "ctx" . "stage" "ingest") }}
+          # An image may hold every stage of the pipeline; the argument picks one.
           args: [ingest]
           env:
             {{- include "pipeline.ingestEnv" . | nindent 12 }}

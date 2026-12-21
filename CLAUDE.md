@@ -23,7 +23,8 @@ stage, and [docs/drills.md](docs/drills.md) is the failure-drill runbook.
 - Manifests: `kubectl apply --dry-run=server -f <file>` against the running cluster.
 - Pipelines: `helm dependency build pipelines/<name>`, then pipe `helm template pipeline-<name> pipelines/<name>`
   into the same dry run.
-- Data: `tools/reconcile.sh` must print PASS after any pipeline change or drill.
+- Data: `tools/reconcile.sh` (trips; `tools/reconcile.sh green` for green) must print PASS after any pipeline
+  change or drill.
 - `tools/ports.sh <names>` opens port-forwards. Kill a forward by its PID, not with `pkill`,
   because I keep my own forwards open.
 

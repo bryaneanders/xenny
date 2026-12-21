@@ -17,6 +17,7 @@ framework/        # the stages every pipeline shares, and the interface a pipeli
 charts/pipeline/  # the Kubernetes resources every pipeline is built from
 pipelines/trips/  # the trips pipeline: stage switches and settings, ClickHouse tables, dashboard
 pipelines/trips/app/  # the trips plug-in (file reader, rules, zone join) and its image
+pipelines/green/  # a second pipeline, for green taxi trips, laid out the same way
 apps/connect/     # Kafka Connect image with the Iceberg sink and Apicurio converter
 sql/              # DuckDB scripts for querying and exploring the lake
 ```
@@ -53,10 +54,12 @@ A pipeline plugs in by implementing `xenny.Pipeline` (see
 [TripsPipeline.java](pipelines/trips/app/src/main/java/xenny/trips/TripsPipeline.java)): its name, how
 to read one of its files, and how to check and enrich a record. It is built into its own image
 (`xenny-trips`), which runs either stage depending on its argument (`ingest` or `clean`), so
-pipelines deploy independently of each other. Adding `--once` makes a stage work through what is
-waiting and exit (ingest: the files in the landing prefix, or one file or folder given after
-`--once`; clean: everything in `raw.<name>`). `tools/batch.sh <pipeline> [path]` uses that to run a
-pipeline once as a Job with a Kafka of its own, with no need for the cluster's.
+pipelines deploy independently of each other. A stage can also run from an image of your own, in
+any language: see "Bringing your own image" in [docs/running.md](docs/running.md). Adding `--once`
+makes a stage work through what is waiting and exit (ingest: the files in the landing prefix, or
+one file or folder given after `--once`; clean: everything in `raw.<name>`).
+`tools/batch.sh <pipeline> [path]` uses that to run a pipeline once as a Job with a Kafka of its
+own, with no need for the cluster's.
 
 Each folder in `pipelines/` is a small Helm chart built on `charts/pipeline`, and ArgoCD runs one
 app per folder (`pipeline-<folder>`), side by side. The folder holds:
@@ -264,7 +267,8 @@ The reset prints each partition's new offset; if it prints only the header, the 
 `tools/reconcile.sh` checks that every ingested file's rows are accounted for at each layer:
 rows in the file = unique rows in bronze = silver + DLQ = ClickHouse trips, and the gold total
 matches silver. It prints a table per file and exits non-zero on a mismatch. Run it after any
-change or failure drill. (Bronze stands in for `raw.trips`, which only keeps 7 days.)
+change or failure drill. (Bronze stands in for `raw.trips`, which only keeps 7 days.) It checks
+trips unless another pipeline is named: `tools/reconcile.sh green`.
 
 ## Alerts
 

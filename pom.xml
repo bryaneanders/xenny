@@ -14,6 +14,7 @@
     <module>framework</module>
     <module>apps/connect</module>
     <module>pipelines/trips/app</module>
+    <module>pipelines/green/app</module>
   </modules>
 
   <properties>

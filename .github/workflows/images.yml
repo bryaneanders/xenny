@@ -1,6 +1,6 @@
-# Tests the Maven project and builds, scans and pushes the images: one per pipeline (xenny-trips)
-# and xenny-connect. Maven dependencies are downloaded once, by the build job; the image jobs reuse
-# its cache offline. On main, each new image's tag is committed to the file that deploys it.
+# Tests the Maven project and builds, scans and pushes the images: one per pipeline (xenny-trips,
+# xenny-green) and xenny-connect. Maven dependencies are downloaded once, by the build job; the image
+# jobs reuse its cache offline. On main, each new image's tag is committed to the file that deploys it.
 name: images
 
 on:
@@ -43,6 +43,7 @@ jobs:
           # image | Maven module | file that deploys it | its own paths
           rows=(
             "xenny-trips|pipelines/trips/app|pipelines/trips/values.yaml|pipelines/trips/app pipelines/trips/schemas framework schemas"
+            "xenny-green|pipelines/green/app|pipelines/green/values.yaml|pipelines/green/app pipelines/green/schemas framework schemas"
             "xenny-connect|apps/connect|platform/connect/connect.yaml|apps/connect"
           )
           shared=(pom.xml .mvn .dockerignore .github/workflows/images.yml)

@@ -26,7 +26,8 @@ batch:
   # A run still going after this long is stopped and marked failed.
   deadlineSeconds: 7200
 
-# The pipeline's image; required when ingest or clean is on.
+# The pipeline's image, run by ingest and clean unless the stage names its own below. Any image
+# works that follows "Bringing your own image" in docs/running.md.
 image: ""
 
 # The shared services in this cluster.
@@ -58,6 +59,8 @@ topics:
   extra: {}
 
 ingest:
+  # An image for this stage alone, instead of the pipeline's; a batch's last step runs it too.
+  image: ""
   # Files already ingested. Defaults to ingest.ledger.NAME.
   ledgerTopic: ""
   # Half for the heap: reading files and the Kafka and S3 clients also use memory outside it.
@@ -69,6 +72,8 @@ ingest:
   workSize: 1Gi
 
 clean:
+  # An image for this stage alone, instead of the pipeline's.
+  image: ""
   # Extra environment variables for the pipeline's own checks, as NAME: value.
   env: {}
   # A quarter for the heap. The rest is for RocksDB, which uses memory outside the heap and reads

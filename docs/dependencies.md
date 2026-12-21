@@ -33,7 +33,7 @@ The cluster and tools reach these at install time or while running:
 | Service | Used for |
 |---|---|
 | GitHub (`github.com/bryaneanders/xenny`) | ArgoCD syncs the cluster from `main`; Actions runs CI |
-| GitHub Container Registry (`ghcr.io/bryaneanders`) | The `xenny-trips` and `xenny-connect` images, built by CI |
+| GitHub Container Registry (`ghcr.io/bryaneanders`) | The `xenny-trips`, `xenny-green` and `xenny-connect` images, built by CI |
 | Docker Hub, quay.io | Platform images (Kafka, ClickHouse, Grafana, ...) |
 | Helm chart repositories | Listed in `bootstrap/apps/*.yaml` and `bootstrap/install.sh` |
 | TLC CloudFront (`d37ci6vzurychx.cloudfront.net`) | Trip files, and the zone lookup CSV the cleaner downloads each time it starts |

@@ -48,6 +48,11 @@ spec:
   {{- toYaml .spec | nindent 2 }}
 {{- end }}
 
+{{/* A stage's image: its own if it names one, otherwise the pipeline's. */}}
+{{- define "pipeline.image" -}}
+{{ required (printf "pipeline.image or pipeline.%s.image is required" .stage) ((index .ctx.v .stage).image | default .ctx.v.image) }}
+{{- end }}
+
 {{- define "pipeline.ledgerTopic" -}}
 {{ .v.ingest.ledgerTopic | default (printf "ingest.ledger.%s" .name) }}
 {{- end }}

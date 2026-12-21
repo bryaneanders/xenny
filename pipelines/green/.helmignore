@@ -1,0 +1,2 @@
+# The plug-in's source is built into the image, not deployed by the chart.
+app/

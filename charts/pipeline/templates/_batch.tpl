@@ -105,7 +105,7 @@ spec:
                 /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic "$topic"
               done
         - name: ingest
-          image: {{ required "pipeline.image is required" .v.image }}
+          image: {{ include "pipeline.image" (dict "ctx" . "stage" "ingest") }}
           args: [ingest, --once{{ with $b.path }}, {{ . | quote }}{{ end }}]
           env:
             {{- include "pipeline.ingestEnv" $ctx | nindent 12 }}
@@ -120,7 +120,7 @@ spec:
             {{- toYaml .v.ingest.resources | nindent 12 }}
         {{- if $s.clean }}
         - name: clean
-          image: {{ .v.image }}
+          image: {{ include "pipeline.image" (dict "ctx" . "stage" "clean") }}
           args: [clean, --once]
           env:
             {{- include "pipeline.cleanEnv" $ctx | nindent 12 }}
@@ -172,7 +172,8 @@ spec:
             limits: {memory: 2Gi}
       containers:
         - name: finish
-          image: {{ .v.image }}
+          # Ingest's image, because the last thing this step does is file what ingest read.
+          image: {{ include "pipeline.image" (dict "ctx" . "stage" "ingest") }}
           args: [finish]
           env:
             {{- include "pipeline.ingestEnv" $ctx | nindent 12 }}
